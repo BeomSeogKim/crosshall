@@ -2,6 +2,14 @@
 
 Notes for moving an existing installation from one release to the next. A new installation needs none of this; start from the [README](README.md).
 
+## To v0.6.0
+
+From v0.6.0-rc.1, replace the binary at the existing install path and restart the dispatcher; nothing else changes. From v0.5.2, v0.5.2-rc.1, v0.5.1, v0.5.1-rc.1, v0.5.0 or v0.5.0-rc.1, follow [the v0.6.0-rc.1 upgrade steps](#to-v060-rc1) with the v0.6.0 binary: the store stays on schema 37, the install journal stays in format 4, and setup need not run again except to add Grok with `crosshall setup grok`.
+
+From v0.4.0 or earlier, follow [the v0.5.0 upgrade steps](#to-v050) with the v0.6.0 binary.
+
+To roll back to v0.6.0-rc.1, put that binary back and restart. To roll back to v0.5.2, v0.5.1 or v0.5.0, follow [the v0.6.0-rc.1 rollback steps](#to-v060-rc1): run `crosshall uninstall grok` with v0.6.0 first if you ran `crosshall setup grok`.
+
 ## To v0.6.0-rc.1
 
 From v0.5.2, v0.5.2-rc.1, v0.5.1, v0.5.1-rc.1, v0.5.0 or v0.5.0-rc.1, replace the binary at the existing install path and restart the dispatcher. The store stays on schema 37, the install journal stays in format 4, the hooks, command rules and skill keep their settings, and linked devices keep their enrollment. Upgrade the home first, then linked devices. No migration is needed, and setup need not run again; the next setup run updates the crosshall skill, whose description now names Grok. The v0.5.0 shared-skill exception in [the v0.5.2 notes](#to-v052) still applies. To add Grok, run `crosshall setup grok` in your own terminal, then trust each project in Grok (its folder trust prompt, or `/hooks-trust`).

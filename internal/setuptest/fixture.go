@@ -34,13 +34,14 @@ func New(t testing.TB, vendors ...string) Fixture {
 		Bin: filepath.Join(root, "bin"), Outside: filepath.Join(parent, "outside"),
 	}
 	for _, dir := range []string{f.Home, f.Bin, filepath.Join(f.Outside, ".claude", skillDir),
-		filepath.Join(f.Outside, ".codex", skillDir), filepath.Join(f.Outside, ".gemini", "config", skillDir)} {
+		filepath.Join(f.Outside, ".codex", skillDir), filepath.Join(f.Outside, ".gemini", "config", skillDir),
+		filepath.Join(f.Outside, ".grok", "hooks")} {
 		if err := os.MkdirAll(dir, 0700); err != nil {
 			t.Fatal(err)
 		}
 	}
 	for _, name := range []string{".claude/settings.json", ".codex/hooks.json", ".gemini/config/hooks.json",
-		".claude/" + skillFile, ".codex/" + skillFile, ".gemini/config/" + skillFile} {
+		".claude/" + skillFile, ".codex/" + skillFile, ".gemini/config/" + skillFile, ".grok/hooks/crosshall.json"} {
 		path := filepath.Join(f.Outside, name)
 		const marker = "{\"outside_fixture\":true}\n"
 		if err := os.WriteFile(path, []byte(marker), 0600); err != nil {
@@ -81,6 +82,8 @@ func New(t testing.TB, vendors ...string) Fixture {
 			version = "codex-cli 0.170.0"
 		case "agy":
 			version = "1.5.13"
+		case "grok":
+			version = "grok 1.0.106 (f5c6f2a85b5a) [stable]"
 		default:
 			t.Fatalf("unknown fixture vendor %q", name)
 		}
@@ -100,7 +103,8 @@ func (f Fixture) CheckTargets(t testing.TB) {
 	home := os.Getenv("HOME")
 	agy := filepath.Join(home, ".gemini", "config")
 	paths := []string{home, os.Getenv("CROSSHALL_STATE_DIR"), os.Getenv("XDG_STATE_HOME"),
-		filepath.Join(agy, "hooks.json"), filepath.Join(agy, skillDir), filepath.Join(agy, skillFile)}
+		filepath.Join(agy, "hooks.json"), filepath.Join(agy, skillDir), filepath.Join(agy, skillFile),
+		filepath.Join(home, ".grok", "hooks"), filepath.Join(home, ".grok", "hooks", "crosshall.json")}
 	for _, target := range []struct{ variable, dir, file string }{
 		{"CLAUDE_CONFIG_DIR", ".claude", "settings.json"}, {"CODEX_HOME", ".codex", "hooks.json"},
 	} {

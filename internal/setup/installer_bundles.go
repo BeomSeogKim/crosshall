@@ -7,4 +7,5 @@ var installers = map[string]installer{
 	"claude": claudeInstaller{},
 	"codex":  codexInstaller{},
 	"agy":    agyInstaller{},
+	"grok":   grokInstaller{},
 }

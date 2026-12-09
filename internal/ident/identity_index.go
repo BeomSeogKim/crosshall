@@ -9,4 +9,6 @@ var identityIndex = []identityRow{
 		version: versionSource{env: "CODEX_VERSION", prefix: "", until: "", dashesToDots: false, indirect: "", indirectName: "", cliBuild: false}},
 	{adapter: "agy", sessionEnv: "ANTIGRAVITY_CONVERSATION_ID", evidence: "observed", verifiedOn: []string{"1.5.16"}, markers: []string{"ANTIGRAVITY_AGENT"}, cliName: "Antigravity",
 		version: versionSource{env: "ANTIGRAVITY_LS_VERSION", prefix: "cli-", until: "", dashesToDots: false, indirect: "ls", indirectName: "language server", cliBuild: true}},
+	{adapter: "grok", sessionEnv: "GROK_SESSION_ID", evidence: "observed", verifiedOn: []string{"1.0.106"}, markers: []string{"GROK_AGENT"}, cliName: "Grok",
+		version: versionSource{env: "", prefix: "", until: "", dashesToDots: false, indirect: "", indirectName: "", cliBuild: false}},
 }

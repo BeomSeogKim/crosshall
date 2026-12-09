@@ -44,17 +44,17 @@ func TestRevisionCapabilitiesKeepTheirShippedMeaning(t *testing.T) {
 // Names for people keep the shipped wording: the display names setup
 // status showed, the one alias setup accepted, and setup's adapter order.
 func TestPresentationKeepsItsShippedWording(t *testing.T) {
-	for adapter, want := range map[string]string{"claude": "Claude Code", "codex": "Codex", "agy": "Antigravity", "none": "none"} {
+	for adapter, want := range map[string]string{"claude": "Claude Code", "codex": "Codex", "agy": "Antigravity", "grok": "Grok", "none": "none"} {
 		if got := DisplayName(adapter); got != want {
 			t.Errorf("DisplayName(%q) = %q, want %q", adapter, got, want)
 		}
 	}
-	for name, want := range map[string]string{"antigravity": "agy", "agy": "agy", "claude": "claude", "other": "other", "--apply": "--apply"} {
+	for name, want := range map[string]string{"antigravity": "agy", "agy": "agy", "claude": "claude", "grok": "grok", "other": "other", "--apply": "--apply"} {
 		if got := Resolve(name); got != want {
 			t.Errorf("Resolve(%q) = %q, want %q", name, got, want)
 		}
 	}
-	if got := SetupOrder(); !slices.Equal(got, []string{"claude", "codex", "agy"}) {
+	if got := SetupOrder(); !slices.Equal(got, []string{"claude", "codex", "agy", "grok"}) {
 		t.Errorf("setup order %v", got)
 	}
 }

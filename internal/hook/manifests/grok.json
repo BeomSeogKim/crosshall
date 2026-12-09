@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "adapter": "grok",
+  "display_name": "Grok",
+  "setup_order": 4,
+  "revision": "grok-1",
+  "event_field": "hook_event_name",
+  "session_field": "session_id",
+  "session_env": "GROK_SESSION_ID",
+  "identity": {
+    "evidence": "observed",
+    "verified_on": ["1.0.106"],
+    "agent_markers": ["GROK_AGENT"]
+  },
+  "turn_field": "promptId",
+  "host_names": ["grok"],
+  "build_from_host": true,
+  "host_modes": {"print": ["-p", "--single", "--prompt-file", "--prompt-json"]},
+  "host_mode_default": "interactive",
+  "install": {
+    "file": "crosshall.json",
+    "encoding": "argv",
+    "timeout_s": 1,
+    "events": ["SessionStart", "UserPromptSubmit", "Stop", "StopFailure", "SessionEnd"]
+  },
+  "events": {
+    "SessionStart": {"enroll": true, "source": "startup"},
+    "UserPromptSubmit": {"fact": "prompt_submitted", "turn_required": true},
+    "Stop": {"fact": "turn_finishing", "turn_required": true, "stop": true, "output": "block", "when": {"reason": "end_turn"}},
+    "StopFailure": {"fact": "turn_finishing", "turn_required": true},
+    "SessionEnd": {"fact": "session_ended", "reason_field": "reason"}
+  }
+}

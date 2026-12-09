@@ -63,7 +63,7 @@ func TestTheDispatcherPublishesOnlyCurrentRecordedBuildsAndRereadsTheRecordedPat
 		t.Fatal("no recorded build")
 	}
 	saved := recordedHostBuild
-	recordedHostBuild = func(string, string) (setup.HostBuild, bool) { return recorded, true }
+	recordedHostBuild = func(_, adapter string) (setup.HostBuild, bool) { return recorded, adapter == "agy" }
 	t.Cleanup(func() { recordedHostBuild = saved })
 	state, err := os.OpenRoot(stateDir)
 	if err != nil {
@@ -131,7 +131,7 @@ func TestTheRefreshWorkerSharesNoStateWithTheMainLoop(t *testing.T) {
 	}
 	recorded.Size++ // stale: the worker reads the version again
 	saved := recordedHostBuild
-	recordedHostBuild = func(string, string) (setup.HostBuild, bool) { return recorded, true }
+	recordedHostBuild = func(_, adapter string) (setup.HostBuild, bool) { return recorded, adapter == "agy" }
 	t.Cleanup(func() { recordedHostBuild = saved })
 	state, err := os.OpenRoot(stateDir)
 	if err != nil {

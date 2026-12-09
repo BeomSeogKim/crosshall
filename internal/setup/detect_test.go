@@ -27,6 +27,15 @@ func TestResolveConfigPathUsesDefaultOnlyForAnAbsentOverride(t *testing.T) {
 				})
 				return
 			}
+			if spec.Adapter == "grok" {
+				if spec.HomeEnv != "" {
+					t.Fatalf("Grok has an undocumented hooks directory override %q", spec.HomeEnv)
+				}
+				assertConfigTarget(t, spec, configTarget{
+					Home: home, Path: filepath.Join(home, ".grok", "hooks", "crosshall.json"), Source: "default",
+				})
+				return
+			}
 			unsetSetupVariable(t, spec.HomeEnv)
 			defaultPath := filepath.Join(home, "."+spec.Adapter, spec.File)
 			assertConfigTarget(t, spec, configTarget{Home: home, Path: defaultPath, Source: "default"})
@@ -55,6 +64,7 @@ func TestResolveCommandRulePath(t *testing.T) {
 		"claude": ".claude/settings.json",
 		"codex":  ".codex/rules/crosshall.rules",
 		"agy":    ".gemini/antigravity-cli/settings.json",
+		"grok":   ".grok/hooks/crosshall.json",
 	}
 	for _, spec := range hook.InstallSpecs() {
 		t.Run(spec.Adapter, func(t *testing.T) {

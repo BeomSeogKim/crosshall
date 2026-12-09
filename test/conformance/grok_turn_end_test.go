@@ -21,8 +21,8 @@ import (
 // hooks are the workspace's .grok/hooks/crosshall.json and its hall is the
 // run's own state. Folder trust is turned off for the process instead of
 // being recorded, and Claude Code compatibility is off, so the owner's
-// ~/.claude hooks stay out of the run.
-const grokModel = "grok-4.7-build-fast"
+// ~/.claude hooks stay out of the run. The run uses the owner's default
+// model: grok saves a --model choice as its default in ~/.grok/config.toml.
 
 const grokTurnEndCheck = "real Grok CLI turns: a request sent during a turn, or before its prompt, continues the turn once at its Stop, and the session reads and answers it"
 
@@ -131,7 +131,7 @@ func (c *conformance) grokEnv() []string {
 // startGrok opens an interactive grok on a pseudo-terminal in the workspace.
 func (c *conformance) startGrok(grok string) *terminal {
 	c.t.Helper()
-	term := c.startOnPTY(exec.Command(grok, "--model", grokModel, "--always-approve", "--no-memory", "--disable-web-search"), c.grokEnv())
+	term := c.startOnPTY(exec.Command(grok, "--always-approve", "--no-memory", "--disable-web-search"), c.grokEnv())
 	term.awaitWithin(time.Minute, "grok's prompt", func() bool {
 		return strings.Contains(ansi.ReplaceAllString(term.text(), ""), "always-approve")
 	})

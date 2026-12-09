@@ -145,3 +145,83 @@ func TestTheRefreshWorkerSharesNoStateWithTheMainLoop(t *testing.T) {
 	}
 	s.builds.workers.Wait()
 }
+
+// A vendor updater that installs each version as a file of its own and moves
+// the PATH link to it (Grok's) keeps a recorded build verified: the
+// dispatcher follows the recorded link within the recorded file's directory,
+// reads the new file's version and publishes it, and follows it nowhere else.
+func TestTheDispatcherFollowsTheRecordedLinkToTheVendorsNextFile(t *testing.T) {
+	withHostBuildAdapter(t)
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	stateDir, rvDir, downloads, bin, elsewhere := filepath.Join(dir, "state"), filepath.Join(dir, "rv"),
+		filepath.Join(dir, "downloads"), filepath.Join(dir, "bin"), filepath.Join(dir, "elsewhere")
+	for _, d := range []string{stateDir, rvDir, downloads, bin, elsewhere} {
+		if err := os.Mkdir(d, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link := filepath.Join(bin, "agy")
+	install := func(path, version string) {
+		if err := os.WriteFile(path, []byte("#!/bin/sh\necho "+version+"\n"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		_ = os.Remove(link)
+		if err := os.Symlink(path, link); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first := filepath.Join(downloads, "agy-1.5.16")
+	install(first, "1.5.16")
+	recorded, ok := setup.Reprobe(t.Context(), "agy", setup.HostBuild{Executable: first}, 2*time.Second)
+	if !ok {
+		t.Fatal("no recorded build")
+	}
+	recorded.Link = link
+	saved := recordedHostBuild
+	recordedHostBuild = func(_, adapter string) (setup.HostBuild, bool) { return recorded, adapter == "agy" }
+	t.Cleanup(func() { recordedHostBuild = saved })
+	state, err := os.OpenRoot(stateDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer state.Close()
+	s := &server{cfg: Config{StateRoot: stateDir, Rendezvous: rvDir}, state: state}
+	tick := func() string {
+		t.Helper()
+		for range 2 {
+			s.builds.next = time.Time{}
+			s.hostBuildTick(t.Context(), time.Now())
+			s.builds.workers.Wait()
+		}
+		published, err := os.ReadFile(filepath.Join(rvDir, hook.HostBuildsName))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(published)
+	}
+	if got := tick(); !strings.HasPrefix(got, "agy 1.5.16 ") || !strings.HasSuffix(got, " "+first+"\n") {
+		t.Fatalf("recorded build: %q", got)
+	}
+
+	// The update leaves the old file in place and moves the link.
+	next := filepath.Join(downloads, "agy-1.5.17")
+	install(next, "1.5.17")
+	if got := hostBuildText(stateDir, state); got != "" {
+		t.Fatalf("the build the link left is still published: %q", got)
+	}
+	if got := tick(); !strings.HasPrefix(got, "agy 1.5.17 ") || !strings.HasSuffix(got, " "+next+"\n") {
+		t.Fatalf("after the link moved: %q", got)
+	}
+	if b, _, current := effectiveHostBuild(stateDir, state, "agy"); !current || b.Version != "1.5.17" {
+		t.Fatalf("effective build %+v current %v", b, current)
+	}
+
+	// A link moved out of the recorded directory is not followed.
+	install(filepath.Join(elsewhere, "agy"), "9.9.9")
+	if got := tick(); strings.Contains(got, elsewhere) || strings.Contains(got, "9.9.9") {
+		t.Fatalf("followed the link out of its directory: %q", got)
+	}
+}

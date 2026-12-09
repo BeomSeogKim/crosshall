@@ -196,3 +196,37 @@ func unsetSetupVariable(t *testing.T, key string) {
 		t.Fatal(err)
 	}
 }
+
+// Setup records the PATH entry that led to the vendor's executable when it is
+// a symbolic link, so a moved link can be followed later; a plain file has none.
+func TestSetupRecordsTheLinkThatLedToTheVendor(t *testing.T) {
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin, downloads := filepath.Join(dir, "bin"), filepath.Join(dir, "downloads")
+	for _, d := range []string{bin, downloads} {
+		if err := os.Mkdir(d, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	file := filepath.Join(downloads, "grok-1.0.106")
+	if err := os.WriteFile(file, []byte("#!/bin/sh\necho grok 1.0.106\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(file, filepath.Join(bin, "grok")); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	b, err := currentBuild(hook.InstallSpec{Adapter: "grok"})
+	if err != nil || b.Executable != file || b.Link != filepath.Join(bin, "grok") {
+		t.Fatalf("linked build %+v (%v)", b, err)
+	}
+	t.Setenv("PATH", downloads)
+	if err := os.Rename(file, filepath.Join(downloads, "grok")); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := currentBuild(hook.InstallSpec{Adapter: "grok"}); err != nil || b.Link != "" {
+		t.Fatalf("plain build %+v (%v)", b, err)
+	}
+}

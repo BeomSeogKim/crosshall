@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log"
 	"os"
 	"strings"
@@ -50,26 +51,41 @@ func hostBuildAdapters() []string {
 	return out
 }
 
+// maxRefreshedBuilds bounds the refreshed builds file: one entry per
+// build_from_host adapter, each naming a full executable path, which
+// readAdapterText's limit does not hold.
+const maxRefreshedBuilds = 64 << 10
+
 func readRefreshedBuilds(state *os.Root) map[string]setup.HostBuild {
 	refreshed := map[string]setup.HostBuild{}
-	if text, err := readAdapterText(state, hostBuildsRefreshed); err == nil {
-		_ = json.Unmarshal([]byte(text), &refreshed)
+	file, err := spool.OpenServerFile(state, hostBuildsRefreshed, os.O_RDONLY)
+	if err != nil {
+		return refreshed
+	}
+	defer file.Close()
+	if raw, err := io.ReadAll(io.LimitReader(file, maxRefreshedBuilds)); err == nil {
+		_ = json.Unmarshal(raw, &refreshed)
 	}
 	return refreshed
 }
 
 // effectiveHostBuild is the newest build known for the executable setup
-// recorded: a refresh of that same path, else setup's record. current
-// reports that the file is still that build.
+// recorded: a refresh of that same path, or of the file its link was moved
+// to, else setup's record. current reports that the file is still that
+// build.
 func effectiveHostBuild(stateRoot string, state *os.Root, adapter string) (b setup.HostBuild, recorded, current bool) {
 	b, recorded = recordedHostBuild(stateRoot, adapter)
 	if !recorded {
 		return b, false, false
 	}
-	if newer, ok := readRefreshedBuilds(state)[adapter]; ok && newer.Executable == b.Executable && newer.Current() {
+	path := b.Executable
+	if moved, ok := b.Moved(); ok {
+		path = moved.Executable
+	}
+	if newer, ok := readRefreshedBuilds(state)[adapter]; ok && newer.Executable == path && newer.Current() {
 		return newer, true, true
 	}
-	return b, true, b.Current()
+	return b, true, path == b.Executable && b.Current()
 }
 
 // hostBuildText lists every recorded build whose file is unchanged.
@@ -94,8 +110,9 @@ func (s *server) publishHostBuilds(root *os.Root) error {
 }
 
 // hostBuildTick republishes the builds when they change and, off the hook
-// path, reads the version again of a recorded executable that changed:
-// only the path setup recorded, never one a hook names.
+// path, reads the version again of a recorded executable that changed, or
+// of the file in its directory its recorded link was moved to: only paths
+// setup recorded, never one a hook names.
 func (s *server) hostBuildTick(ctx context.Context, now time.Time) {
 	if now.Before(s.builds.next) {
 		return
@@ -128,6 +145,9 @@ func (s *server) hostBuildTick(ctx context.Context, now time.Time) {
 			recorded, ok := recordedHostBuild(s.cfg.StateRoot, adapter)
 			if !ok {
 				continue
+			}
+			if moved, ok := recorded.Moved(); ok {
+				recorded = moved
 			}
 			if b, ok := setup.Reprobe(ctx, adapter, recorded, hostBuildProbe); ok {
 				refreshed[adapter], changed = b, true

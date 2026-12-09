@@ -64,7 +64,7 @@ func TestUninstallRecoversAnInterruptedSetup(t *testing.T) {
 	}
 	left, err := os.ReadFile(path)
 	if err != nil || !bytes.Contains(left, []byte(`"owner_setting":true`)) ||
-		bytes.Contains(left, []byte("crosshall binary")) || strings.Join(disabled, ",") != "claude,codex,agy" {
+		bytes.Contains(left, []byte("crosshall binary")) || strings.Join(disabled, ",") != "claude,codex,agy,grok" {
 		t.Fatalf("uninstall did not retain owner settings and disable all adapter policies: %q, %v, %v", left, disabled, err)
 	}
 }
@@ -118,7 +118,7 @@ func TestUninstallDisablesAllAdaptersAndRetainsAmbiguousConfiguration(t *testing
 	if out, err := runSetupTest(t, service, "uninstall", "yes\n", false); err != nil || !strings.Contains(out, "retain") {
 		t.Fatalf("uninstall must retain the ambiguous file: %q, %v", out, err)
 	}
-	if strings.Join(disabled, ",") != "claude,codex,agy" {
+	if strings.Join(disabled, ",") != "claude,codex,agy,grok" {
 		t.Fatalf("policies disabled: %v", disabled)
 	}
 	if raw, err := os.ReadFile(claude); err != nil || !bytes.Equal(raw, ambiguous) {
@@ -153,7 +153,7 @@ func TestUninstallDisablesAllAdaptersWhenConfigChangesAfterPreview(t *testing.T)
 	}
 	err = service.apply(t.Context(), digest, op)
 	if err == nil || !strings.Contains(err.Error(), "configuration changed after planning") ||
-		strings.Join(disabled, ",") != "claude,codex,agy" {
+		strings.Join(disabled, ",") != "claude,codex,agy,grok" {
 		t.Fatalf("policy disablement should precede the stale-plan refusal: %v, %v", disabled, err)
 	}
 	if raw, err := os.ReadFile(path); err != nil || !bytes.Equal(raw, ownerEdit) {

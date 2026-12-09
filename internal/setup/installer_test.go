@@ -40,6 +40,8 @@ func TestEveryInstallableAdapterHasItsInstaller(t *testing.T) {
 		"codex": {"/Users/x/.codex", "/Users/x/.codex/rules/crosshall.rules",
 			"In Codex, run /hooks, review and trust the crosshall entries, then reopen Codex.", "Codex allow rules run matching commands outside its sandbox."},
 		"agy": {"/Users/x/.gemini/config", "/Users/x/.gemini/antigravity-cli/settings.json", "", ""},
+		"grok": {"/Users/x/.grok/hooks", "/Users/x/.grok/hooks/crosshall.json",
+			"Grok runs personal hooks only in folders you trust: accept its folder trust prompt, or run /hooks-trust, in each project.", ""},
 	}
 	specs := shippedSpecs()
 	if len(specs) != len(want) {
@@ -65,11 +67,12 @@ func TestEveryInstallableAdapterHasItsInstaller(t *testing.T) {
 }
 
 // A hooks-only adapter has no member command permissions: setup plans no
-// rules for it instead of refusing. Every shipped adapter has them.
+// rules for it instead of refusing. Every shipped adapter but Grok, whose
+// rules live in its TOML config, has them.
 func TestAHooksOnlyAdapterGetsNoCommandRules(t *testing.T) {
 	for _, spec := range shippedSpecs() {
-		if !installerFor(spec.Adapter).hasMemberRules() {
-			t.Errorf("%s lost its member command rules", spec.Adapter)
+		if got, want := installerFor(spec.Adapter).hasMemberRules(), spec.Adapter != "grok"; got != want {
+			t.Errorf("%s has member command rules: %t, want %t", spec.Adapter, got, want)
 		}
 	}
 	target := installTarget{Spec: hook.InstallSpec{Adapter: "hooksonly"}, Wanted: []Entry{{Event: "SessionStart"}}}

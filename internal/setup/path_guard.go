@@ -156,6 +156,9 @@ func managedConfigDirectories(path string) []string {
 			name == "settings.json" && filepath.Base(dir) == "antigravity-cli") {
 		return []string{vendorHome, dir}
 	}
+	if filepath.Base(vendorHome) == ".grok" && filepath.Base(dir) == "hooks" && name == "crosshall.json" {
+		return []string{vendorHome, dir}
+	}
 	return nil
 }
 

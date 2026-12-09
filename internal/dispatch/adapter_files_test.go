@@ -403,7 +403,7 @@ func TestAdapterMirrorsFailClosedBetweenCommitAndPublication(t *testing.T) {
 			t.Fatalf("obsolete %s still visible: %v", name, err)
 		}
 	}
-	if got := read(adapterPolicyName); got != "agy 0 0 0\nclaude 1 1 2\ncodex 0 0 0\n" {
+	if got := read(adapterPolicyName); got != "agy 0 0 0\nclaude 1 1 2\ncodex 0 0 0\ngrok 0 0 0\n" {
 		t.Fatalf("initial policy: %q", got)
 	}
 	// The state root keeps the same policy for a hook that finds the
@@ -455,7 +455,7 @@ func TestAdapterMirrorsFailClosedBetweenCommitAndPublication(t *testing.T) {
 	if err := s.publishAdapterFiles(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if got := read(adapterPolicyName); got != "agy 0 0 0\nclaude 0 1 3\ncodex 0 0 0\n" {
+	if got := read(adapterPolicyName); got != "agy 0 0 0\nclaude 0 1 3\ncodex 0 0 0\ngrok 0 0 0\n" {
 		t.Fatalf("republished policy: %q", got)
 	}
 }

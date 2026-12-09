@@ -56,10 +56,10 @@ mkdir -m 700 -- "$CROSSHALL_TEST_VENDOR_SENTINEL"
 {
   if [[ ${HOME:-} = /* ]]; then
     printf '%s\n' "$HOME/.claude" "$HOME/.codex" "$HOME/.gemini/config"
-    printf '%s\n' "$HOME/.gemini/antigravity-cli"
+    printf '%s\n' "$HOME/.gemini/antigravity-cli" "$HOME/.grok"
     if physical_home=$(cd -- "$HOME" && pwd -P); then
       printf '%s\n' "$physical_home/.claude" "$physical_home/.codex" "$physical_home/.gemini/config"
-      printf '%s\n' "$physical_home/.gemini/antigravity-cli"
+      printf '%s\n' "$physical_home/.gemini/antigravity-cli" "$physical_home/.grok"
     fi
   fi
   for dir in "${CLAUDE_CONFIG_DIR:-}" "${CODEX_HOME:-}"; do

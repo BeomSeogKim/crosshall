@@ -30,6 +30,10 @@ type build struct {
 	Identity   string `json:"file_id"`
 	Size       int64  `json:"size"`
 	ModifiedNS int64  `json:"modified_ns"`
+	// Link is the PATH entry that led to Executable when that entry is a
+	// symbolic link, as a vendor updater that installs each version as a
+	// file of its own and moves the link leaves it.
+	Link string `json:"link,omitempty"`
 }
 
 var versionPattern = regexp.MustCompile(`^v?([0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?)$`)
@@ -43,6 +47,10 @@ func currentBuild(spec hook.InstallSpec) (build, error) {
 	if !filepath.IsAbs(file) {
 		return build{}, errors.New("vendor executable must resolve to an absolute path")
 	}
+	var link string
+	if info, err := os.Lstat(file); err == nil && info.Mode()&os.ModeSymlink != 0 {
+		link = file
+	}
 	file, err = filepath.EvalSymlinks(file)
 	if err != nil {
 		return build{}, err
@@ -52,7 +60,7 @@ func currentBuild(spec hook.InstallSpec) (build, error) {
 		return build{}, err
 	}
 	return build{Executable: file, Revision: spec.Revision, Platform: runtime.GOOS + "-" + runtime.GOARCH,
-		Identity: configIdentity(info), Size: info.Size(), ModifiedNS: info.ModTime().UnixNano()}, nil
+		Identity: configIdentity(info), Size: info.Size(), ModifiedNS: info.ModTime().UnixNano(), Link: link}, nil
 }
 
 func detectVersion(ctx context.Context, spec hook.InstallSpec, b build) string {

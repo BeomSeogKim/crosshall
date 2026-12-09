@@ -23,13 +23,14 @@ func TestStatusFreshDefaultsAreReadOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	statuses := readAdapterStatuses(t, f, "")
-	if len(statuses) != 3 {
+	if len(statuses) != 4 {
 		t.Fatalf("adapter statuses: %+v", statuses)
 	}
 	for i, want := range []struct{ adapter, cli, path string }{
 		{"claude", "found", ".claude/settings.json"},
 		{"codex", "missing", ".codex/hooks.json"},
 		{"agy", "missing", ".gemini/config/hooks.json"},
+		{"grok", "missing", ".grok/hooks/crosshall.json"},
 	} {
 		got := statuses[i]
 		if got.Adapter != want.adapter || got.CLI != want.cli || !got.HookAdapter ||
@@ -38,7 +39,7 @@ func TestStatusFreshDefaultsAreReadOnly(t *testing.T) {
 			t.Errorf("%s status: %+v", want.adapter, got)
 		}
 	}
-	for _, path := range []string{f.State, filepath.Join(f.Home, ".claude"), filepath.Join(f.Home, ".codex"), filepath.Join(f.Home, ".gemini"), probe} {
+	for _, path := range []string{f.State, filepath.Join(f.Home, ".claude"), filepath.Join(f.Home, ".codex"), filepath.Join(f.Home, ".gemini"), filepath.Join(f.Home, ".grok"), probe} {
 		if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
 			t.Errorf("status created %s or could not verify its absence: %v", path, err)
 		}
@@ -203,7 +204,7 @@ func TestStatusKeepsRecordedPathAndOriginalPendingScope(t *testing.T) {
 		Adapters []AdapterStatus `json:"adapters"`
 	}
 	if err := json.Unmarshal(output.Bytes(), &encoded); err != nil || encoded.Version != 1 ||
-		!encoded.OK || encoded.Kind != "setup status" || len(encoded.Adapters) != 3 ||
+		!encoded.OK || encoded.Kind != "setup status" || len(encoded.Adapters) != 4 ||
 		encoded.Adapters[0].Policy != "default" || encoded.Adapters[0].RecordedPath != recorded || encoded.Adapters[0].Pending == nil ||
 		!encoded.Adapters[0].Pending.Rules.Read || !encoded.Adapters[2].HookAdapter {
 		t.Fatalf("status JSON: %s (%v)", output.String(), err)

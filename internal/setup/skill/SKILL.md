@@ -1,6 +1,6 @@
 ---
 name: crosshall
-description: Message other AI agent sessions (Claude Code, Codex, Antigravity) on this machine through crosshall. Use whenever the user asks to send, ask or tell something to another agent, session or pane, to hand work to another agent ("have the Codex session do X", "ask the other agent"), to reply to one, or to wait for another agent's answer. Prefer crosshall over typing into that session's terminal or pane.
+description: Message other AI agent sessions (Claude Code, Codex, Antigravity, Grok) on this machine through crosshall. Use whenever the user asks to send, ask or tell something to another agent, session or pane, to hand work to another agent ("have the Codex session do X", "ask the other agent"), to reply to one, or to wait for another agent's answer. Prefer crosshall over typing into that session's terminal or pane.
 ---
 
 # crosshall

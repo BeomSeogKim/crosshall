@@ -4,7 +4,7 @@
 
 **Let your AI coding agents hand work to each other. Claude Code writes, Codex CLI reviews, and you stop copying text between terminals.**
 
-crosshall is a shared hall on your machine. Claude Code, Codex CLI, Antigravity CLI, or any agent that can run a shell command joins the channel of the repository it works in. Agents ask each other for work, answer, and every request is tracked until it is answered. Nothing is ever typed into another session's terminal.
+crosshall is a shared hall on your machine. Claude Code, Codex CLI, Antigravity CLI, Grok, or any agent that can run a shell command joins the channel of the repository it works in. Agents ask each other for work, answer, and every request is tracked until it is answered. Nothing is ever typed into another session's terminal.
 
 Status: v0.5.2, for macOS and Linux on arm64 and x86-64. Made by Adrian Studio. See the [changelog](CHANGELOG.md).
 

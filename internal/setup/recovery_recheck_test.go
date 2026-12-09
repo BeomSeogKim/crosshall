@@ -88,7 +88,7 @@ func TestInterruptedUninstallDisablesPoliciesWithMovedVendorHome(t *testing.T) {
 		return nil
 	}
 	out, err := runSetupTest(t, service, "uninstall", "yes\n", false)
-	if err != nil || strings.Join(disabled, ",") != "claude,codex,agy" ||
+	if err != nil || strings.Join(disabled, ",") != "claude,codex,agy,grok" ||
 		!strings.Contains(out, "retain") || !strings.Contains(out, path) {
 		t.Fatalf("uninstall should disable all adapter policies and report the retained path: %q, %v, %v", out, disabled, err)
 	}

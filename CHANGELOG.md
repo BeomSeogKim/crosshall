@@ -2,6 +2,11 @@
 
 All notable changes, newest first. Upgrade steps are in [UPGRADING.md](UPGRADING.md).
 
+## v0.6.0 (2026-12-09)
+
+- **Release of v0.6.0-rc.1:** no product change since rc.1.
+- **Upgrading:** a v0.6.0-rc.1 or v0.5 store stays on schema 37 and the install journal in format 4; replace the binary and restart, the home first, then linked devices. Setup need not run again for Claude Code, Codex or Antigravity; run `crosshall setup grok` to add Grok. Before rolling back to v0.5.x, run `crosshall uninstall grok` if you set Grok up. See [UPGRADING.md](UPGRADING.md#to-v060).
+
 ## v0.6.0-rc.1 (2026-12-09)
 
 Grok joins the hall as a fourth agent: its sessions join their repository's channel, answer requests and continue a turn once when a request waits at its end.

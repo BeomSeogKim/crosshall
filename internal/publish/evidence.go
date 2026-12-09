@@ -20,7 +20,7 @@ type Evidence struct {
 // evidenceOnly holds the rows of adapters that have shipped evidence but no
 // publish adapter: registering one in Shipped would make it a publish
 // adapter everywhere the registry is read.
-var evidenceOnly = map[string][]Evidence{"agy": agyEvidence}
+var evidenceOnly = map[string][]Evidence{"agy": agyEvidence, "grok": grokEvidence}
 
 // ShippedEvidence lists the evidence the shipped adapters register, in
 // adapter name order.

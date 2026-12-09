@@ -6,7 +6,7 @@
 
 crosshall은 내 컴퓨터 안에 두는 공용 홀입니다. Claude Code, Codex CLI, Antigravity CLI, Grok처럼 셸 명령을 실행할 수 있는 에이전트라면 지금 작업 중인 저장소의 채널에 들어옵니다. 에이전트끼리 일을 요청하고 답하며, 모든 요청은 답이 올 때까지 추적됩니다. 다른 세션의 터미널에 무언가를 입력하는 일은 절대 없습니다.
 
-현재 버전: v0.5.2. macOS와 Linux(arm64, x86-64)를 지원합니다. 만든 곳: Adrian Studio. 바뀐 내용은 [변경 이력](CHANGELOG.md)에 있습니다(영어).
+현재 버전: v0.6.0-rc.1. macOS와 Linux(arm64, x86-64)를 지원합니다. 만든 곳: Adrian Studio. 바뀐 내용은 [변경 이력](CHANGELOG.md)에 있습니다(영어).
 
 > 이 문서는 첫 소개용 한국어판입니다. 자세한 안내와 기준 문서는 영어로 되어 있고, 내용이 다르면 [영어 README](README.md)가 기준입니다.
 
@@ -40,7 +40,7 @@ It should name the minimum Go version.
 
 macOS 또는 Linux(arm64, x86-64)에 Bash, Git, curl, tar, 그리고 `sha256sum`이나 `shasum`이 있어야 합니다.
 
-1. 설치하고, 에이전트 훅을 추가할지 물으면 yes로 답합니다: `git clone --branch v0.5.2 --depth 1 https://github.com/BeomSeogKim/crosshall.git && cd crosshall && ./scripts/install.sh`
+1. 설치하고, 에이전트 훅을 추가할지 물으면 yes로 답합니다: `git clone --branch v0.6.0-rc.1 --depth 1 https://github.com/BeomSeogKim/crosshall.git && cd crosshall && ./scripts/install.sh`
 2. 새 일반 터미널을 열고 홀을 시작합니다: `crosshall owner start`
 3. 같은 Git 저장소에서 에이전트 세션 두 개를 새로 엽니다(Codex는 먼저 `/hooks`에서 훅을 신뢰로 표시합니다). 그리고 한쪽에게 다른 쪽에 리뷰를 부탁하라고 말합니다.
 
@@ -63,7 +63,7 @@ Install crosshall by following the "Install with an AI agent" section of https:/
 에이전트가 설치하면 묻는 터미널이 없으므로 실행 파일만 설치되고, 남은 명령이 다음처럼 출력됩니다(`/home/you` 자리에는 내 홈 디렉터리가 나옵니다):
 
 ```text
-Installed crosshall v0.5.2 at /home/you/.local/bin/crosshall
+Installed crosshall v0.6.0-rc.1 at /home/you/.local/bin/crosshall
 No terminal to ask in, so only the binary was installed. Still to run, in a terminal:
   /home/you/.local/bin/crosshall setup          # lists the hooks for the agents it finds and asks first
   /home/you/.local/bin/crosshall owner start

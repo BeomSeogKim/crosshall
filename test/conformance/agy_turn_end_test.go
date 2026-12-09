@@ -139,6 +139,23 @@ func (c *conformance) agyEnv() []string {
 // and accepts its trust question.
 func (c *conformance) startAgy(agy string) *terminal {
 	c.t.Helper()
+	term := c.startOnPTY(exec.Command(agy, "--model", agyModel, "--dangerously-skip-permissions"), c.agyEnv())
+	term.awaitWithin(time.Minute, "agy's start screen", func() bool {
+		text := term.text()
+		return strings.Contains(text, "Do you trust") || strings.Contains(text, "for shortcuts")
+	})
+	if strings.Contains(term.text(), "Do you trust") {
+		term.keys("\r")
+		term.awaitWithin(time.Minute, "agy's prompt", func() bool { return strings.Contains(term.text(), "for shortcuts") })
+	}
+	term.idle()
+	return term
+}
+
+// startOnPTY starts cmd in the workspace on a 120x40 pseudo-terminal of its
+// own and records everything it draws.
+func (c *conformance) startOnPTY(cmd *exec.Cmd, env []string) *terminal {
+	c.t.Helper()
 	control, name, err := openPTY()
 	if err != nil {
 		c.t.Fatalf("open a pseudo-terminal: %v", err)
@@ -152,8 +169,7 @@ func (c *conformance) startAgy(agy string) *terminal {
 	if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, tty.Fd(), syscall.TIOCSWINSZ, uintptr(unsafe.Pointer(&size))); errno != 0 {
 		c.t.Fatalf("size the pseudo-terminal: %v", errno)
 	}
-	cmd := exec.Command(agy, "--model", agyModel, "--dangerously-skip-permissions")
-	cmd.Dir, cmd.Env = c.repo, append(c.agyEnv(), "TERM=xterm-256color")
+	cmd.Dir, cmd.Env = c.repo, append(env, "TERM=xterm-256color")
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = tty, tty, tty
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true}
 	if err := cmd.Start(); err != nil {
@@ -183,15 +199,6 @@ func (c *conformance) startAgy(agy string) *terminal {
 		}
 		control.Close()
 	})
-	term.awaitWithin(time.Minute, "agy's start screen", func() bool {
-		text := term.text()
-		return strings.Contains(text, "Do you trust") || strings.Contains(text, "for shortcuts")
-	})
-	if strings.Contains(term.text(), "Do you trust") {
-		term.keys("\r")
-		term.awaitWithin(time.Minute, "agy's prompt", func() bool { return strings.Contains(term.text(), "for shortcuts") })
-	}
-	term.idle()
 	return term
 }
 
@@ -244,9 +251,9 @@ func (c *conformance) claudeWriter(args ...string) string {
 	return out
 }
 
-func (c *conformance) agyWriterSends(verb, body string) int64 {
+func (c *conformance) claudeWriterSends(to, verb, body string) int64 {
 	c.t.Helper()
-	out := c.claudeWriter("--json", verb, "@agy1", body)
+	out := c.claudeWriter("--json", verb, to, body)
 	var r struct {
 		ID int64 `json:"id"`
 	}
@@ -256,12 +263,14 @@ func (c *conformance) agyWriterSends(verb, body string) int64 {
 	return r.ID
 }
 
-func (c *conformance) importAgyTurnEnd(version, level, check string) {
+// importInteractiveTurnEnd records an owner's turn_end result for the vendor's build,
+// so the run's hall offers work at that build's turn end.
+func (c *conformance) importInteractiveTurnEnd(vendor, version, level, check string) {
 	c.t.Helper()
-	evidence, _ := json.MarshalIndent(map[string]any{"vendor": "agy", "vendor_version": version,
-		"platform": runtime.GOOS + "-" + runtime.GOARCH, "mode": "interactive", "manifest_rev": agyManifestRevision(),
+	evidence, _ := json.MarshalIndent(map[string]any{"vendor": vendor, "vendor_version": version,
+		"platform": runtime.GOOS + "-" + runtime.GOARCH, "mode": "interactive", "manifest_rev": manifestRevision(vendor),
 		"run_at_ms": time.Now().UnixMilli(), "results": []evidenceResult{{"turn_end", level, check}}}, "", "  ")
-	file := filepath.Join(c.root, fmt.Sprintf("agy-turn-end-%d.json", time.Now().UnixNano()))
+	file := filepath.Join(c.root, fmt.Sprintf("%s-turn-end-%d.json", vendor, time.Now().UnixNano()))
 	if err := os.WriteFile(file, append(evidence, '\n'), 0600); err != nil {
 		c.t.Fatal(err)
 	}
@@ -270,8 +279,8 @@ func (c *conformance) importAgyTurnEnd(version, level, check string) {
 	}
 }
 
-func agyManifestRevision() string {
-	raw, err := manifests.Read("agy")
+func manifestRevision(adapter string) string {
+	raw, err := manifests.Read(adapter)
 	if err != nil {
 		return ""
 	}
@@ -305,7 +314,7 @@ func TestAntigravityInteractiveTurnEndConformance(t *testing.T) {
 		c.owner("owner", "channel", "default", "checkout", "--repo", c.repo)
 		c.owner("owner", "adapter", "set", "agy", "--enabled", "on")
 		c.claudeWriter("join", "checkout", "--as", "writer")
-		c.importAgyTurnEnd(c.agyVersion(agy), "tested", "bootstraps the exact profile this run measures")
+		c.importInteractiveTurnEnd("agy", c.agyVersion(agy), "tested", "bootstraps the exact profile this run measures")
 		return c, agy
 	}
 	pid := `(SELECT principal_id FROM binding WHERE alias = 'agy1')`
@@ -318,7 +327,7 @@ func TestAntigravityInteractiveTurnEndConformance(t *testing.T) {
 		c, agy := world(t)
 		term := c.startAgy(agy)
 		term.agyTurn("Reply with just the word hello.", 1)
-		id := c.agyWriterSends("ask", "please answer done")
+		id := c.claudeWriterSends("@agy1", "ask", "please answer done")
 		term.agyTurn("Reply with just the word again. "+agyRules, 1)
 		if !replied(c, id) {
 			t.Fatalf("request %d unanswered; screen:\n%s", id, term.text())
@@ -343,7 +352,7 @@ func TestAntigravityInteractiveTurnEndConformance(t *testing.T) {
 		// Registered after the world's own cleanup, so it runs first: the
 		// sender and its command end before the scratch roots go.
 		t.Cleanup(func() { cancel(); <-done })
-		go func() { defer close(done); sent <- c.askDuringNextTurn(ctx, turns) }()
+		go func() { defer close(done); sent <- c.askDuringNextTurn(ctx, turns, "@agy1") }()
 		// agy runs no later Stop hook once one answers continue, so the
 		// probe logs only the continued turn's own Stop.
 		term.agyTurn("Count from one to five in words, one per line. "+agyRules, 1)
@@ -400,20 +409,22 @@ func TestAntigravityInteractiveTurnEndConformance(t *testing.T) {
 		return
 	}
 	c := &conformance{t: t}
-	file := c.writeAgyEvidence(version)
+	file := c.writeInteractiveEvidence("agy", agyTurnEndCheck, version)
 	t.Logf("evidence: %s", file)
 }
 
-func (c *conformance) writeAgyEvidence(version string) string {
+// writeInteractiveEvidence writes the run's turn_end row for the vendor's
+// interactive build into CROSSHALL_CONFORMANCE_OUT.
+func (c *conformance) writeInteractiveEvidence(vendor, check, version string) string {
 	c.t.Helper()
-	evidence, _ := json.MarshalIndent(map[string]any{"vendor": "agy", "vendor_version": version,
-		"platform": runtime.GOOS + "-" + runtime.GOARCH, "mode": "interactive", "manifest_rev": agyManifestRevision(),
-		"run_at_ms": time.Now().UnixMilli(), "results": []evidenceResult{{"turn_end", "tested", agyTurnEndCheck}}}, "", "  ")
+	evidence, _ := json.MarshalIndent(map[string]any{"vendor": vendor, "vendor_version": version,
+		"platform": runtime.GOOS + "-" + runtime.GOARCH, "mode": "interactive", "manifest_rev": manifestRevision(vendor),
+		"run_at_ms": time.Now().UnixMilli(), "results": []evidenceResult{{"turn_end", "tested", check}}}, "", "  ")
 	dir := os.Getenv("CROSSHALL_CONFORMANCE_OUT")
 	if err := safeOutputDir(dir); err != nil {
 		c.t.Fatalf("CROSSHALL_CONFORMANCE_OUT: %v", err)
 	}
-	file := filepath.Join(dir, fmt.Sprintf("agy-%s-%s-%s-interactive-turn-end.json", version, runtime.GOOS, runtime.GOARCH))
+	file := filepath.Join(dir, fmt.Sprintf("%s-%s-%s-%s-interactive-turn-end.json", vendor, version, runtime.GOOS, runtime.GOARCH))
 	out, err := os.OpenFile(file, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
 		c.t.Fatal(err)
@@ -429,11 +440,11 @@ type sentAsk struct {
 	err error
 }
 
-// askDuringNextTurn sends the request once the store has more turns than
+// askDuringNextTurn sends the request to the member once the store has more turns than
 // before, that is once the next prompt opened its turn. It runs beside the
 // test, so it reports instead of failing, and gives up, killing its
 // command, when ctx ends.
-func (c *conformance) askDuringNextTurn(ctx context.Context, before int) sentAsk {
+func (c *conformance) askDuringNextTurn(ctx context.Context, before int, to string) sentAsk {
 	deadline := time.Now().Add(time.Minute)
 	for {
 		db, err := sql.Open("sqlite", "file:"+filepath.Join(c.state, "store.sqlite3")+"?mode=ro&_pragma=busy_timeout(5000)")
@@ -451,7 +462,7 @@ func (c *conformance) askDuringNextTurn(ctx context.Context, before int) sentAsk
 		case time.Now().After(deadline):
 			return sentAsk{err: fmt.Errorf("no new turn within a minute; nothing sent")}
 		case n > before:
-			cmd := exec.CommandContext(ctx, c.crosshall, "--json", "ask", "@agy1", "please answer done")
+			cmd := exec.CommandContext(ctx, c.crosshall, "--json", "ask", to, "please answer done")
 			cmd.Env, cmd.Dir = append(c.base(), claudeWriterEnv...), c.home
 			cmd.WaitDelay = 2 * time.Second // a child holding the output pipes does not keep it
 			raw, err := cmd.CombinedOutput()

@@ -114,6 +114,8 @@ func TestSkillInstallAndUninstallAreByteExact(t *testing.T) {
 		{name: "Codex with other skills", adapter: "codex", home: ".codex", vendorHome: true, skills: true},
 		{name: "Antigravity fresh home", adapter: "agy", home: ".gemini/config"},
 		{name: "Antigravity with other skills", adapter: "agy", home: ".gemini/config", vendorHome: true, skills: true},
+		{name: "Grok fresh home", adapter: "grok", home: ".grok"},
+		{name: "Grok with other skills", adapter: "grok", home: ".grok", vendorHome: true, skills: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := setuptest.New(t, tc.adapter)

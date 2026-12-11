@@ -82,13 +82,16 @@ type LogEntry struct {
 
 // LogResult is one page of history, oldest first. Earlier is the number of
 // older messages not shown and Later the number of newer ones; Next is the
-// --since value that continues in that direction.
+// --since value that continues in that direction. ExpiredThrough is set on
+// a page that reaches the oldest kept message when message retention has
+// deleted older history: the largest message ID it deleted.
 type LogResult struct {
-	Channel  string     `json:"channel"`
-	Messages []LogEntry `json:"messages"`
-	Earlier  int        `json:"earlier"`
-	Later    int        `json:"later"`
-	Next     *int64     `json:"next_since,omitempty"`
+	Channel        string     `json:"channel"`
+	Messages       []LogEntry `json:"messages"`
+	Earlier        int        `json:"earlier"`
+	Later          int        `json:"later"`
+	Next           *int64     `json:"next_since,omitempty"`
+	ExpiredThrough int64      `json:"expired_through,omitempty"`
 }
 
 // Leave marks the caller's membership departed.
@@ -264,6 +267,18 @@ func (s *Service) log(ctx context.Context, tx store.Tx, caller core.Caller, cmd 
 // messages after since, or the latest ones when since is nil. It reads only
 // rows of that channel and records no pickup.
 func ChannelLog(ctx context.Context, tx store.Tx, channel int64, since *int64, limit int) (LogResult, error) {
+	out, err := channelLogPage(ctx, tx, channel, since, limit)
+	if err != nil || out.Earlier > 0 {
+		return out, err
+	}
+	through, err := expiredThrough(ctx, tx)
+	if through > 0 && (since == nil || *since < through) {
+		out.ExpiredThrough = through
+	}
+	return out, err
+}
+
+func channelLogPage(ctx context.Context, tx store.Tx, channel int64, since *int64, limit int) (LogResult, error) {
 	out := LogResult{Messages: []LogEntry{}}
 	var query string
 	args := []any{channel}

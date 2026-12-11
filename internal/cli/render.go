@@ -216,6 +216,8 @@ func renderPlain(cmd domain.Command, data []byte, w io.Writer) error {
 	// end note-log
 	case domain.OwnerWho, domain.OwnerLog, domain.ChannelDefault, domain.ChannelAuto:
 		return renderOwnerViews(cmd, data, w)
+	case domain.OwnerRetention:
+		return renderOwnerRetention(data, w)
 	case domain.Who:
 		var r domain.WhoResult
 		if err := json.Unmarshal(data, &r); err != nil {

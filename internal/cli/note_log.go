@@ -182,6 +182,9 @@ func renderLog(w io.Writer, r domain.LogResult, limit int, command string) {
 	if len(r.Messages) == 0 {
 		fmt.Fprintf(w, "#%s: no messages.\n", r.Channel)
 	}
+	if r.ExpiredThrough > 0 {
+		fmt.Fprintf(w, "Older messages, up to #%d, expired under the hall's message retention setting and were deleted.\n", r.ExpiredThrough)
+	}
 	for _, e := range r.Messages {
 		head := fmt.Sprintf("#%d %s %s from @%s", e.ID, clock(e.CreatedAtMS), e.Kind, e.Sender)
 		if e.Outcome != "" && e.Outcome != domain.OutcomeAnswer {

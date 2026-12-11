@@ -155,6 +155,8 @@ func Decode(verb string, args json.RawMessage) (Command, error) {
 		return decodeLedgerCommand[ChannelDefault](args)
 	case VerbChannelAuto:
 		return decodeLedgerCommand[ChannelAuto](args)
+	case VerbOwnerRetention:
+		return decodeLedgerCommand[OwnerRetention](args)
 	// end owner-views
 	case VerbAdapterSet:
 		return decodeLedgerCommand[AdapterSet](args)

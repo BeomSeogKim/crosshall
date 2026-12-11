@@ -130,6 +130,9 @@ var linkStreamPolicySchema string
 //go:embed migrations/038_ended_sweep_resumable.sql
 var endedSweepResumableSchema string
 
+//go:embed migrations/039_message_retention.sql
+var messageRetentionSchema string
+
 //go:embed link_wake_triggers.sql
 var linkWakeTriggers string
 
@@ -169,7 +172,7 @@ var migrations = []string{
 	loopGuardCutoverSchema, publishRecoveryHintSchema, ownerAlertSchema, threadLanesSchema,
 	unknownReceiptCauseSchema, offerReceiptsSchema, sessionMoveSchema, idlePromptSchema, reconcileCheckpointSchema,
 	linkDevicesSchema, deviceMembersSchema, linkFencesSchema, linkEventsSchema, linkWakesSchema, linkStreamCloseSchema,
-	linkStreamPolicySchema, endedSweepResumableSchema,
+	linkStreamPolicySchema, endedSweepResumableSchema, messageRetentionSchema,
 }
 
 // Store owns the dispatcher's single SQLite write connection, and opens a

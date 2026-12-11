@@ -2,6 +2,14 @@
 
 Notes for moving an existing installation from one release to the next. A new installation needs none of this; start from the [README](README.md).
 
+## To v0.7.0
+
+From v0.7.0-rc.1, replace the binary at the existing install path and restart the dispatcher; nothing else changes. From v0.6.0, v0.6.0-rc.1 or a v0.5 release, follow [the v0.7.0-rc.1 upgrade steps](#to-v070-rc1) with the v0.7.0 binary: the store moves from schema 37 to schema 39, the first start saves a `store-v37-*.sqlite3` backup, and the first retention pass deletes finished threads older than 7 days.
+
+From v0.4.0 or earlier, follow [the v0.5.0 upgrade steps](#to-v050) with the v0.7.0 binary.
+
+To roll back to v0.7.0-rc.1, put that binary back and restart. To roll back to v0.6.0 or earlier, follow [the v0.7.0-rc.1 rollback steps](#to-v070-rc1): restore the schema 37 backup.
+
 ## To v0.7.0-rc.1
 
 Upgrading from v0.6.0, v0.6.0-rc.1 or a v0.5 release moves the database from schema 37 to schema 39. Migration 038 changes rows only: members that an `owner depart --ended` departed within the last seven days are marked as departed by a session end, so their resumed sessions rejoin (#504). Migration 039 adds the one-row table `hall_retention`, set to 7 days (#505). The install journal stays in format 4; hooks, command rules, the skill and linked devices keep their settings, and setup need not run again.

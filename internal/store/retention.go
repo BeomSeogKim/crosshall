@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"time"
 )
@@ -19,14 +20,16 @@ type RetentionResult struct {
 	Ops          int64
 	Observations int64
 	Turns        int64
+	Messages     int64
 }
 
 // retentionKeep holds what a pass keeps at any age, read once when it
 // starts: rows and launches added during the pass are newer than its cut,
 // so they are never candidates.
 type retentionKeep struct {
-	ops, observations string // JSON arrays of rowids and seqs
-	running           string // JSON array of "<principal>:<launch>" keys
+	ops, observations string        // JSON arrays of rowids and seqs
+	running           string        // JSON array of "<principal>:<launch>" keys
+	messages          time.Duration // the owner's message retention; 0 keeps every message
 }
 
 func readRetentionKeep(ctx context.Context, tx Tx) (retentionKeep, error) {
@@ -48,6 +51,11 @@ func readRetentionKeep(ctx context.Context, tx Tx) (retentionKeep, error) {
 		FROM (SELECT DISTINCT principal_id FROM observation WHERE kind = 'command') p)`).Scan(&keep.observations); err != nil {
 		return keep, err
 	}
+	var messageMS sql.NullInt64
+	if err := tx.QueryRowContext(ctx, `SELECT message_ms FROM hall_retention WHERE id = 1`).Scan(&messageMS); err != nil {
+		return keep, err
+	}
+	keep.messages = time.Duration(messageMS.Int64) * time.Millisecond
 	// Launches still running for a member with a live binding: the turn
 	// ledger re-reads every prompt and Stop of such a launch at each of its
 	// hooks, so none of its facts may go. A session-scoped launch never
@@ -96,6 +104,9 @@ var retentionSteps = []struct {
 			AND NOT EXISTS (SELECT 1 FROM turn_end_notice n WHERE n.principal_id = t.principal_id
 				AND n.launch_ref = t.launch_ref AND n.turn_ref = t.turn_ref)
 		LIMIT ?4)`},
+	// Whole finished threads older than the owner's message retention; the
+	// window and the query are the pass's own (messageUnits).
+	{"messages", 0, ""},
 }
 
 // retentionCut is the oldest time a step keeps on the pass at now.
@@ -134,7 +145,12 @@ func (s *Store) RetentionChunk(ctx context.Context, p *RetentionPass) (bool, err
 func (p *RetentionPass) chunk(ctx context.Context, tx Tx) error {
 	step := retentionSteps[p.step]
 	var n int64
-	if step.name == "ops" || step.name == "link fences" {
+	if step.name == "messages" {
+		var err error
+		if n, err = p.pruneMessages(ctx, tx); err != nil {
+			return err
+		}
+	} else if step.name == "ops" || step.name == "link fences" {
 		var err error
 		if n, err = p.pruneFences(ctx, tx, step.name, step.delete, retentionCut(p.now, step.window)); err != nil {
 			return err
@@ -160,7 +176,7 @@ func (p *RetentionPass) chunk(ctx context.Context, tx Tx) error {
 	// A launch that lost facts or turns has its turns reassigned from all
 	// its facts again: every launch this pass may delete from, in the same
 	// transaction as the delete.
-	if n > 0 && step.name != "ops" && step.name != "link fences" {
+	if n > 0 && step.name != "ops" && step.name != "link fences" && step.name != "messages" {
 		if _, err := tx.ExecContext(ctx, `UPDATE adapter_launch SET reconciled_seq = NULL, reconciled_at_ms = NULL
 			WHERE reconciled_seq IS NOT NULL AND principal_id || ':' || launch_ref NOT IN (SELECT value FROM json_each(?))`,
 			p.keep.running); err != nil {
@@ -230,4 +246,100 @@ func PruneRetentionTx(ctx context.Context, tx Tx, now time.Time) (RetentionResul
 		}
 	}
 	return p.Result, nil
+}
+
+// messageUnits selects whole finished threads older than ?1, at most ?2 of
+// them, oldest first: the JSON array of their message IDs and the largest.
+//
+// A thread is the unit the hall never splits: a note alone, or an exchange
+// (a request, its replies and the follow-up requests of the same thread)
+// together with every handoff exchange opened from one of its requests, so
+// no remaining row ever references a deleted message. A thread is held at
+// any age while one of its requests is open (an answer is still owed), while
+// a member with a live binding has an unread message of it in the inbox (a
+// request the member already answered is not in the inbox), while
+// a notice about one of them is in flight, or while it has activity at or
+// after the cut: a message, or a settlement such as an owner's cancel.
+const messageUnits = `WITH RECURSIVE tree(x, top) AS (
+		SELECT e.id, e.id FROM exchange e WHERE NOT EXISTS (SELECT 1 FROM message p
+			WHERE p.id = e.parent_request_id AND p.exchange_id IS NOT NULL)
+		UNION ALL
+		SELECT e.id, tree.top FROM exchange e JOIN message p ON p.id = e.parent_request_id JOIN tree ON tree.x = p.exchange_id),
+	unit(id, u) AS (
+		SELECT m.id, COALESCE('x' || t.top, 'm' || m.id) FROM message m
+		LEFT JOIN tree t ON t.x = COALESCE(m.exchange_id, (SELECT a.exchange_id FROM message a WHERE a.id = m.in_reply_to))),
+	held(u) AS (
+		SELECT u.u FROM unit u JOIN message m ON m.id = u.id WHERE m.created_at_ms >= ?1
+		UNION SELECT u.u FROM unit u JOIN obligation o ON o.message_id = u.id
+			WHERE o.state = 'open' OR o.settled_at_ms >= ?1
+		UNION SELECT u.u FROM unit u JOIN recipient r ON r.message_id = u.id JOIN message m ON m.id = u.id
+			LEFT JOIN obligation o ON o.message_id = r.message_id AND o.principal_id = r.principal_id
+			WHERE r.picked_up_at_ms IS NULL AND COALESCE(o.state, 'open') IN ('open', 'cancelled')
+			AND m.outcome IS NOT 'more_time'
+			AND EXISTS (SELECT 1 FROM binding b WHERE b.principal_id = r.principal_id AND b.state = 'live')
+		UNION SELECT u.u FROM unit u JOIN message m ON m.id = u.id JOIN binding b ON b.context_exchange_id = m.exchange_id
+		UNION SELECT u.u FROM unit u JOIN publish_attempt_item i ON i.message_id = u.id
+			JOIN publish_attempt a ON a.id = i.attempt_id
+			WHERE a.observed_at_ms IS NULL AND a.retired_at_ms IS NULL AND a.state <> 'not_submitted'
+		UNION SELECT u.u FROM unit u JOIN exchange e ON e.parent_request_id = u.id
+			JOIN unit c ON c.id = e.root_message_id WHERE c.u <> u.u),
+	chosen(u) AS (SELECT u FROM unit WHERE u NOT IN (SELECT u FROM held) GROUP BY u ORDER BY MIN(id) LIMIT ?2)
+	SELECT COUNT(DISTINCT u), json_group_array(id), COALESCE(MAX(id), 0) FROM unit WHERE u IN (SELECT u FROM chosen)`
+
+// messageDeletes remove a chunk's messages (?1, a JSON array of IDs) and
+// every row that references them, children first. ?2 is the chunk's
+// exchanges. A handoff exchange's link to its parent request is cleared
+// before the parent goes, since both are in the chunk.
+var messageDeletes = []string{
+	`DELETE FROM receipt WHERE message_id IN (SELECT value FROM json_each(?1))`,
+	`DELETE FROM obligation WHERE message_id IN (SELECT value FROM json_each(?1))`,
+	`DELETE FROM offer_item WHERE message_id IN (SELECT value FROM json_each(?1))`,
+	`DELETE FROM announcement WHERE message_id IN (SELECT value FROM json_each(?1))`,
+	`DELETE FROM publish_attempt_item WHERE message_id IN (SELECT value FROM json_each(?1))`,
+	`DELETE FROM pickup_receipt_item WHERE message_id IN (SELECT value FROM json_each(?1))`,
+	`DELETE FROM result_wait WHERE message_id IN (SELECT value FROM json_each(?1))`,
+	`DELETE FROM thread_position WHERE thread_root_id IN (SELECT value FROM json_each(?1))`,
+	`DELETE FROM budget_event WHERE message_id IN (SELECT value FROM json_each(?1))
+		OR exchange_id IN (SELECT value FROM json_each(?2))`,
+	`DELETE FROM recipient WHERE message_id IN (SELECT value FROM json_each(?1))`,
+	`UPDATE exchange SET parent_request_id = NULL WHERE id IN (SELECT value FROM json_each(?2))`,
+	`DELETE FROM message WHERE id IN (SELECT value FROM json_each(?1))`,
+	`DELETE FROM exchange WHERE id IN (SELECT value FROM json_each(?2))`,
+}
+
+// pruneMessages deletes one chunk of whole finished threads and reports how
+// many threads it deleted. Retention turned off deletes nothing.
+func (p *RetentionPass) pruneMessages(ctx context.Context, tx Tx) (int64, error) {
+	if p.keep.messages <= 0 {
+		return 0, nil
+	}
+	var units, maxID int64
+	var ids string
+	if err := tx.QueryRowContext(ctx, messageUnits, retentionCut(p.now, p.keep.messages), p.limit).
+		Scan(&units, &ids, &maxID); err != nil || units == 0 {
+		return 0, err
+	}
+	var exchanges string
+	if err := tx.QueryRowContext(ctx, `SELECT json_group_array(DISTINCT exchange_id) FROM message
+		WHERE id IN (SELECT value FROM json_each(?)) AND exchange_id IS NOT NULL`, ids).Scan(&exchanges); err != nil {
+		return 0, err
+	}
+	var deleted int64
+	for _, del := range messageDeletes {
+		res, err := tx.ExecContext(ctx, del, ids, exchanges)
+		if err != nil {
+			return 0, err
+		}
+		if del == messageDeletes[len(messageDeletes)-2] {
+			if deleted, err = res.RowsAffected(); err != nil {
+				return 0, err
+			}
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE hall_retention SET expired_through_id = MAX(expired_through_id, ?)
+		WHERE id = 1`, maxID); err != nil {
+		return 0, err
+	}
+	p.Result.Messages += deleted
+	return units, nil
 }

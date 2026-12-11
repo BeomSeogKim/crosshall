@@ -140,6 +140,9 @@ func (s *Service) read(ctx context.Context, tx store.Tx, caller core.Caller, req
 	for _, id := range ids {
 		msg, err := readBody(ctx, tx, member, id)
 		if errors.Is(err, sql.ErrNoRows) {
+			if expired, err := expiredRefusal(ctx, tx, id); err != nil || expired != nil {
+				return deref(expired), err
+			}
 			return Refuse(core.CodeNotFound, fmt.Sprintf("message #%d was not found", id), "crosshall inbox"), nil
 		}
 		if err != nil {
@@ -189,6 +192,9 @@ func hydrateRead(ctx context.Context, tx store.Tx, member memberView, snapshot r
 	out := ReadResult{Messages: make([]ReadMessage, 0, len(snapshot.Items))}
 	for _, item := range snapshot.Items {
 		msg, err := readBody(ctx, tx, member, item.ID)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue // expired under message retention since the first read
+		}
 		if err != nil {
 			return ReadResult{}, err
 		}

@@ -79,6 +79,10 @@ Owner commands (from a separate owner terminal):
   owner channel default <channel> [--repo <dir>]    Set a repository's default channel
   owner channel auto on|off                         Give each Git repository its own channel
                                                     at a session's start, or stop doing so
+  owner retention                                   Show how long finished threads are kept
+  owner retention set <duration>                    Keep finished threads for 12h, 3d, 30d, ...
+                                                    (default 7d); older ones are deleted for good
+  owner retention off                               Keep every message
   owner doctor                                      Check local dispatcher state
   owner status [--all | --channel <channel>]        Show the owner ledger
   owner cancel <channel>/<id>                       Cancel an open request
@@ -393,6 +397,8 @@ func runOwner(ctx context.Context, env Env, opts options, args []string, stdout,
 		return runOwnerViews(ctx, env, opts, args, stdout, stderr)
 	case len(args) >= 2 && args[0] == "adapter" && args[1] == "evidence": // adapter-claude
 		return runAdapterEvidence(ctx, env, opts, args, stdout, stderr)
+	case args[0] == "retention":
+		return runOwnerRetention(ctx, env, opts, args, stdout, stderr)
 	case args[0] == "adapter":
 		return runAdapterPolicy(ctx, env, opts, args, stdout, stderr)
 	case args[0] == "publish":

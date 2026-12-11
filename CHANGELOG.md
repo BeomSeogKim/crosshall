@@ -2,6 +2,11 @@
 
 All notable changes, newest first. Upgrade steps are in [UPGRADING.md](UPGRADING.md).
 
+## v0.7.0 (2026-12-11)
+
+- **Release of v0.7.0-rc.1:** no product change since rc.1.
+- **Upgrading:** a v0.7.0-rc.1 store stays on schema 39; replace the binary and restart. A v0.6.0, v0.6.0-rc.1 or v0.5 store moves from schema 37 to schema 39 on the first start, which saves a `store-v37-*.sqlite3` backup, and the first retention pass right after it deletes finished threads older than 7 days. See [UPGRADING.md](UPGRADING.md#to-v070).
+
 ## v0.7.0-rc.1 (2026-12-11)
 
 The hall now forgets finished conversations after 7 days by default, and a resumed agent session comes back as the member it was.

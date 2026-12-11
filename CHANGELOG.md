@@ -2,6 +2,11 @@
 
 All notable changes, newest first. Upgrade steps are in [UPGRADING.md](UPGRADING.md).
 
+## Unreleased
+
+- **A resumed session keeps its member:** a session resumed with `claude --resume`, `claude --continue` or `codex resume` keeps its session ID, and now comes back as the same member far more often. A generated alias skips, for seven days, the alias of a member whose session ended, so a new session no longer takes it and the resume gets it back. A member departed by `crosshall owner depart --ended` comes back on resume, as after any session end; a departure by name and a `crosshall leave` still keep it away, and its resumed start now says why and names `crosshall join <channel>`. A Claude Code resume whose start the hall missed comes back at its first prompt again: the dispatcher refused that prompt before the hall could judge it. A resume that comes back under another alias, because its own was taken by `join --as`, is told the new one.
+- **Upgrading:** the store moves to schema 38. Members departed by an `owner depart --ended` within the last seven days become resumable.
+
 ## v0.6.0 (2026-12-09)
 
 - **Release of v0.6.0-rc.1:** no product change since rc.1.

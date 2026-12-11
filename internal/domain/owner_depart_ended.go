@@ -117,7 +117,7 @@ func (s *Service) ownerDepartEnded(ctx context.Context, tx store.Tx, caller core
 			continue
 		}
 		departed := OwnerDepartResult{BindingID: m.BindingID, Channel: m.Channel, Alias: m.Alias}
-		if err := departByOwner(ctx, tx, owner, m.channel, m.principal, m.vendor, departed, now); err != nil {
+		if err := departByOwner(ctx, tx, owner, m.channel, m.principal, m.vendor, departed, true, now); err != nil {
 			return core.Result{}, err
 		}
 		out.Departed = append(out.Departed, m)

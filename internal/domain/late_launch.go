@@ -91,7 +91,7 @@ func (s *Service) bindMemberLateLaunch(ctx context.Context, tx store.Tx, req Req
 	}
 	b, found, err := bindingOf(ctx, tx, principal)
 	if err != nil || !found || !b.acceptsHookAt(cmd.HookAtMS) ||
-		b.ownerHookFence.Valid && (b.state != "live" || l.AtMS <= b.ownerHookFence.Int64) {
+		b.ownerHookFence.Valid && (b.state != "live" && !b.byHook || l.AtMS <= b.ownerHookFence.Int64) {
 		return false, err
 	}
 	if b.state != "live" {

@@ -452,3 +452,21 @@ func TestTheOwnerSeesWhyARecoveredMemberHasNoRoute(t *testing.T) {
 		t.Fatal("a started member without a route is reported without a seen start")
 	}
 }
+
+// An ended member's alias is held from generated aliases for its resume
+// within resumeAliasHold, and free again after it.
+func TestAnEndedMembersAliasIsHeldForItsResume(t *testing.T) {
+	f, _, _ := lateFixture(t)
+	first := f.newSession("claude")
+	at := f.now.UnixMilli()
+	f.hookAs(first, start("pid-7-a", "startup", at))
+	f.hookAs(first, ended("pid-7-a", at+10))
+	if got := f.hookAs(f.newSession("claude"), start("pid-8-a", "startup", at+20)); got.Alias != "claude2" {
+		t.Fatalf("a new session within the hold joined as @%s, want @claude2", got.Alias)
+	}
+	f.now = f.now.Add(resumeAliasHold + time.Minute)
+	later := f.now.UnixMilli()
+	if got := f.hookAs(f.newSession("claude"), start("pid-9-a", "startup", later)); got.Alias != "claude1" {
+		t.Fatalf("a new session after the hold joined as @%s, want @claude1", got.Alias)
+	}
+}

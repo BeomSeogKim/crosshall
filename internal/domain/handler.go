@@ -482,14 +482,14 @@ func (s *Service) join(ctx context.Context, tx store.Tx, caller core.Caller, req
 	if !restored {
 		// A new binding, or a departed one coming back: the alias must be free.
 		if alias == "" {
-			alias, err = generateAlias(ctx, tx, ch.id, req.Vendor)
+			alias, err = generateAlias(ctx, tx, ch.id, req.Vendor, now)
 			if err != nil {
 				return core.Result{}, err
 			}
 		} else if taken, err := aliasLive(ctx, tx, ch.id, alias); err != nil {
 			return core.Result{}, err
 		} else if taken && existing.departedByOwner && cmd.Alias == "" {
-			alias, err = generateAlias(ctx, tx, ch.id, req.Vendor)
+			alias, err = generateAlias(ctx, tx, ch.id, req.Vendor, now)
 			if err != nil {
 				return core.Result{}, err
 			}
@@ -715,14 +715,29 @@ func aliasLive(ctx context.Context, tx store.Tx, channel int64, alias string) (b
 	return n > 0, err
 }
 
-func generateAlias(ctx context.Context, tx store.Tx, channel int64, vendor string) (string, error) {
+// resumeAliasHold is how long the alias of a member whose session ended is
+// kept from generated aliases, so that the same conversation resumed within
+// it (claude --resume, codex resume) comes back under its alias. It matches
+// the store's retention window. An explicit join --as may still take it.
+const resumeAliasHold = store.RetentionWindow
+
+// generateAlias picks the first <vendor><n> that is neither live in the
+// channel nor held for an ended member's resume: the selected membership of
+// a session whose key can still come back, departed by a clean end (or the
+// owner's sweep of ended sessions) within resumeAliasHold.
+func generateAlias(ctx context.Context, tx store.Tx, channel int64, vendor string, now time.Time) (string, error) {
 	base := strings.ToLower(vendor)
 	if !ValidName(base) || base == "owner" {
 		base = "member"
 	}
 	for n := 1; ; n++ {
 		alias := fmt.Sprintf("%s%d", base, n)
-		taken, err := aliasLive(ctx, tx, channel, alias)
+		var taken bool
+		err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM binding b WHERE b.channel_id = ?1 AND b.alias = ?2
+			AND (b.state = 'live' OR (b.state = 'departed' AND b.departed_by_hook = 1 AND b.departed_at_ms >= ?3
+				AND EXISTS (SELECT 1 FROM member_selection s WHERE s.principal_id = b.principal_id AND s.binding_id = b.id)
+				AND EXISTS (SELECT 1 FROM principal_key k WHERE k.principal_id = b.principal_id AND k.state = 'live'))))`,
+			channel, alias, ms(now.Add(-resumeAliasHold))).Scan(&taken)
 		if err != nil || !taken {
 			return alias, err
 		}

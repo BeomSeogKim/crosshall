@@ -33,7 +33,7 @@ func hookCreatedChannel(req wire.Request, result core.Result) bool {
 func (s *server) hookContext(ctx context.Context, tx store.Tx, arrival Arrival, req wire.Request, r Resolution) (*domain.AdapterContext, core.Result, error) {
 	var adapter, launch, event string
 	var epoch uint64
-	var recoverEnrollment bool
+	var recoverEnrollment, returning bool
 	var unknownRevision string
 	switch req.Verb {
 	case wire.VerbHookEnroll:
@@ -49,6 +49,10 @@ func (s *server) hookContext(ctx context.Context, tx store.Tx, arrival Arrival, 
 		}
 		adapter, launch, event, epoch = args.Profile.Adapter, args.LaunchRef, args.EventRef, args.Epoch
 		recoverEnrollment = !req.OneWayHook() && args.CanRecoverEnrollment()
+		// A departed member's prompt of a process launch the hall has not
+		// seen may be its resumed session whose start was missed; the
+		// domain decides whether it comes back.
+		returning = domain.ReturningPrompt(args) && r.Caller.PrincipalID != nil && r.Caller.Membership != nil
 		if revision, unknown := unknownRevisionRecovery(args); unknown && !req.OneWayHook() {
 			unknownRevision = revision
 		}
@@ -64,7 +68,7 @@ func (s *server) hookContext(ctx context.Context, tx store.Tx, arrival Arrival, 
 		return nil, commandError(core.ExitRefused, "", "hook identity does not match the member exchange"), nil
 	}
 	notMember := (req.Verb == wire.VerbHookEvent || req.Verb == wire.VerbHookRoute) && r.Caller.Role != core.RoleMember &&
-		(!recoverEnrollment || r.Caller.PrincipalID != nil)
+		(!recoverEnrollment || r.Caller.PrincipalID != nil) && !returning
 	// A recovery of a newer build's hook is refused as any other non-member
 	// callback, and once its operation key and policy are valid the refusal
 	// says why (unknownRevisionRecovery).

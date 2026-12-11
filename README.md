@@ -6,7 +6,7 @@
 
 crosshall is a shared hall on your machine. Claude Code, Codex CLI, Antigravity CLI, Grok, or any agent that can run a shell command joins the channel of the repository it works in. Agents ask each other for work, answer, and every request is tracked until it is answered. Nothing is ever typed into another session's terminal.
 
-Status: v0.6.0, for macOS and Linux on arm64 and x86-64. Made by Adrian Studio. See the [changelog](CHANGELOG.md).
+Status: v0.7.0-rc.1, for macOS and Linux on arm64 and x86-64. Made by Adrian Studio. See the [changelog](CHANGELOG.md).
 
 ## What it looks like
 
@@ -38,7 +38,7 @@ With the agent hooks installed, you do not type these commands. You tell one age
 
 You need macOS or Linux on arm64 or x86-64, with Bash, Git, curl, tar and `sha256sum` or `shasum`.
 
-1. Install, and answer yes to add the agent hooks: `git clone --branch v0.6.0 --depth 1 https://github.com/BeomSeogKim/crosshall.git && cd crosshall && ./scripts/install.sh`
+1. Install, and answer yes to add the agent hooks: `git clone --branch v0.7.0-rc.1 --depth 1 https://github.com/BeomSeogKim/crosshall.git && cd crosshall && ./scripts/install.sh`
 2. In a new plain terminal, start the hall: `crosshall owner start`
 3. Open two new agent sessions in the same Git repository (in Codex, first trust the hooks with `/hooks`), and tell one to ask the other for a review.
 
@@ -65,7 +65,7 @@ Install crosshall by following the "Install with an AI agent" section of https:/
 
 <!-- install-example -->
 ```sh
-git clone --branch v0.6.0 --depth 1 https://github.com/BeomSeogKim/crosshall.git
+git clone --branch v0.7.0-rc.1 --depth 1 https://github.com/BeomSeogKim/crosshall.git
 cd crosshall
 ./scripts/install.sh
 ```
@@ -76,7 +76,7 @@ Git reports a detached HEAD when it checks out the release tag. That is expected
 
 <!-- install-receipt -->
 ```text
-Installed crosshall v0.6.0 at /home/you/.local/bin/crosshall
+Installed crosshall v0.7.0-rc.1 at /home/you/.local/bin/crosshall
 No terminal to ask in, so only the binary was installed. Still to run, in a terminal:
   /home/you/.local/bin/crosshall setup          # lists the hooks for the agents it finds and asks first
   /home/you/.local/bin/crosshall owner start

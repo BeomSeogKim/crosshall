@@ -2,6 +2,18 @@
 
 Notes for moving an existing installation from one release to the next. A new installation needs none of this; start from the [README](README.md).
 
+## To v0.7.0-rc.1
+
+Upgrading from v0.6.0, v0.6.0-rc.1 or a v0.5 release moves the database from schema 37 to schema 39. Migration 038 changes rows only: members that an `owner depart --ended` departed within the last seven days are marked as departed by a session end, so their resumed sessions rejoin (#504). Migration 039 adds the one-row table `hall_retention`, set to 7 days (#505). The install journal stays in format 4; hooks, command rules, the skill and linked devices keep their settings, and setup need not run again.
+
+1. Stop running crosshall commands, including background waits, and run `crosshall owner stop`.
+2. Keep a private copy of the stopped hall's `store.sqlite3` if you want the full history kept somewhere you control. On its first start, the new dispatcher also saves a `store-v37-*.sqlite3` backup beside the database.
+3. Install v0.7.0-rc.1 at the path your members and installed hooks use, then run `crosshall owner start` and `crosshall owner doctor`. Upgrade the home first, then linked devices.
+
+The new dispatcher runs its daily retention pass right after it starts: every finished thread whose last activity is older than 7 days is deleted then, and cannot be recovered from the live store. Threads with an open request, an owed reply or a message a live member has not read are kept at any age. To keep more from then on, run `crosshall owner retention set <duration>` (whole hours or days, up to `3650d`) or `crosshall owner retention off`. Upgrade backups are never deleted by crosshall; delete them yourself when you no longer need the history they hold.
+
+v0.6.0 and earlier refuse to start on a schema 39 store. To roll back, stop running crosshall commands and run `crosshall owner stop` with v0.7.0-rc.1. While stopped, move the upgraded `store.sqlite3` and any `store.sqlite3-wal` or `store.sqlite3-shm` files out of the state directory together. Copy your private copy or the automatic `store-v37-*.sqlite3` backup back as `store.sqlite3`, put the earlier binary back at the original path and run `crosshall owner start`. Messages and membership changes made after the upgrade are lost with the upgraded store.
+
 ## To v0.6.0
 
 From v0.6.0-rc.1, replace the binary at the existing install path and restart the dispatcher; nothing else changes. From v0.5.2, v0.5.2-rc.1, v0.5.1, v0.5.1-rc.1, v0.5.0 or v0.5.0-rc.1, follow [the v0.6.0-rc.1 upgrade steps](#to-v060-rc1) with the v0.6.0 binary: the store stays on schema 37, the install journal stays in format 4, and setup need not run again except to add Grok with `crosshall setup grok`.

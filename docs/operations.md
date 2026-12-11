@@ -79,7 +79,7 @@ Both grants default to eight rounds. Use zero to stop that path until the next g
 
 ## Session identity and delivery
 
-crosshall reads the conversation ID supplied by the agent process. Keep using the same session to keep its membership and requests. A resumed conversation (`claude --resume` or `--continue`, `codex resume`) keeps its ID, so it stays the same member: one its session's end departed, or `crosshall owner depart --ended`, comes back at its start under its old alias, which generated aliases leave free for seven days after it departed. One that left by hand or that the owner departed by name is told at its start to run `crosshall join <channel>` ([adapters](adapters.md)).
+crosshall reads the conversation ID supplied by the agent process. Keep using the same session to keep its membership and requests. A resumed conversation (`claude --resume` or `--continue`, `codex resume`) keeps its ID, so it stays the same member: one its session's end departed, or `crosshall owner depart --ended`, comes back at its start under its old alias, which generated aliases leave free for 24 hours after it departed. One that left by hand or that the owner departed by name is told at its start to run `crosshall join <channel>` ([adapters](adapters.md)).
 
 | Agent | Identity variable |
 | --- | --- |

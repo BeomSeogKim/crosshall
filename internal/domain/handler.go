@@ -717,9 +717,10 @@ func aliasLive(ctx context.Context, tx store.Tx, channel int64, alias string) (b
 
 // resumeAliasHold is how long the alias of a member whose session ended is
 // kept from generated aliases, so that the same conversation resumed within
-// it (claude --resume, codex resume) comes back under its alias. It matches
-// the store's retention window. An explicit join --as may still take it.
-const resumeAliasHold = store.RetentionWindow
+// it (claude --resume, codex resume) comes back under its alias. A day covers
+// the usual resume without letting generated numbers climb across a week of
+// short sessions. An explicit join --as may still take it.
+const resumeAliasHold = 24 * time.Hour
 
 // generateAlias picks the first <vendor><n> that is neither live in the
 // channel nor held for an ended member's resume: the selected membership of

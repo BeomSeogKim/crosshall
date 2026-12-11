@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -183,8 +184,11 @@ func (s *Service) hookEnroll(ctx context.Context, tx store.Tx, caller core.Calle
 		return OK(out)
 	}
 	if found && b.ownerHookFence.Valid {
-		if !b.byHook && b.state != "live" || cmd.HookAtMS <= b.ownerHookFence.Int64 {
+		if cmd.HookAtMS <= b.ownerHookFence.Int64 {
 			return OK(out)
+		}
+		if !b.byHook && b.state != "live" {
+			return notRejoined(ctx, tx, b, cmd, out)
 		}
 		if cmd.Source == "compact" {
 			// Compaction can refresh a fresh launch but cannot establish one.
@@ -213,6 +217,7 @@ func (s *Service) hookEnroll(ctx context.Context, tx store.Tx, caller core.Calle
 		pidNamespace != "" && cmd.PIDNamespace != "" && pidNamespace != cmd.PIDNamespace) {
 		return OK(out)
 	}
+	renamed := false
 	if b.state != "live" {
 		var lastEnd sql.NullInt64
 		// A process check establishes a death, but its timestamp isn't a hook time.
@@ -221,17 +226,22 @@ func (s *Service) hookEnroll(ctx context.Context, tx store.Tx, caller core.Calle
 			principal).Scan(&lastEnd); err != nil {
 			return core.Result{}, err
 		}
-		// A member who left by hand is not brought back by a hook, and a
-		// compaction or any start older than the clean end is a stale callback.
-		// A /clear takeover is not: its process still runs, and the end it
-		// may trail is the cleared conversation's.
-		if !b.byHook || cmd.Source == "compact" || (!tookOver && lastEnd.Valid && cmd.HookAtMS <= lastEnd.Int64) {
+		// A compaction or any start older than the clean end is a stale
+		// callback. A /clear takeover is not: its process still runs, and the
+		// end it may trail is the cleared conversation's.
+		if cmd.Source == "compact" || (!tookOver && lastEnd.Valid && cmd.HookAtMS <= lastEnd.Int64) {
 			out.Enrollment = "none"
 			return OK(out)
 		}
+		// A member who left by hand is not brought back by a hook.
+		if !b.byHook {
+			return notRejoined(ctx, tx, b, cmd, out)
+		}
+		old := b.alias
 		if b.alias, err = rejoin(ctx, tx, b, principal, req.Vendor, now); err != nil {
 			return core.Result{}, err
 		}
+		renamed = b.alias != old
 	}
 	// The binding is live again, whichever of the clear's end and start came
 	// first: the replaced conversation's receipts apply now.
@@ -296,6 +306,32 @@ func (s *Service) hookEnroll(ctx context.Context, tx store.Tx, caller core.Calle
 			out.CueWithStartLine = &rest
 		}
 	}
+	// A session that came back under another alias, its own taken while it
+	// was away, is told the one it has now, unless its start line says so.
+	if renamed && out.Cue == "" && out.JoinHintAck == nil {
+		out.Cue = ResetHint(b.alias, b.channelName)
+	}
+	return OK(out)
+}
+
+// notRejoined is a start of a member that left by hand or that the owner
+// departed by name: the start brings it back to nothing. A resumed session
+// is told why, and the command that joins it again.
+func notRejoined(ctx context.Context, tx store.Tx, b hookBinding, cmd HookEnroll, out wire.HookResult) (core.Result, error) {
+	out.Enrollment = "none"
+	if cmd.Source != "resume" || b.state != "departed" {
+		return OK(out)
+	}
+	var active bool
+	if err := tx.QueryRowContext(ctx, `SELECT state = 'active' FROM channel WHERE id = ?`, b.channel).Scan(&active); err != nil || !active {
+		return okOrErr(out, err)
+	}
+	why := "it left #%s by hand"
+	if b.byOwner {
+		why = "the owner removed it from #%s"
+	}
+	out.Hint = fmt.Sprintf("[crosshall] This resumed session was @%s, but "+why+", so it did not rejoin. To rejoin, run `crosshall join %s`.",
+		b.alias, b.channelName, b.channelName)
 	return OK(out)
 }
 
@@ -395,7 +431,7 @@ func (s *Service) hookAutoJoin(ctx context.Context, tx store.Tx, req Request, cm
 		}
 		out.ChannelCreated = true
 	}
-	alias, err := generateAlias(ctx, tx, ch.id, req.Vendor)
+	alias, err := generateAlias(ctx, tx, ch.id, req.Vendor, now)
 	if err != nil {
 		return core.Result{}, err
 	}
@@ -617,7 +653,7 @@ func rejoin(ctx context.Context, tx store.Tx, b hookBinding, principal int64, ve
 		return "", err
 	}
 	if taken {
-		if alias, err = generateAlias(ctx, tx, b.channel, vendor); err != nil {
+		if alias, err = generateAlias(ctx, tx, b.channel, vendor, now); err != nil {
 			return "", err
 		}
 	}
@@ -654,7 +690,8 @@ func (s *Service) hookEvent(ctx context.Context, tx store.Tx, caller core.Caller
 	recoverEnrollment := caller.Role == core.RoleUnenrolled && caller.PrincipalID == nil &&
 		cmd.CanRecoverEnrollment() && cmd.HookAtMS <= ms(now)+futureSlackMS
 	departedReceipt := caller.Role == core.RoleUnenrolled && caller.PrincipalID != nil && cmd.Fact == FactPromptSubmitted && cmd.Receipt != ""
-	if !recoverEnrollment && !departedReceipt && (caller.Role != core.RoleMember || caller.PrincipalID == nil) {
+	returning := caller.Role == core.RoleUnenrolled && caller.PrincipalID != nil && ReturningPrompt(cmd.HookEventArgs)
+	if !recoverEnrollment && !departedReceipt && !returning && (caller.Role != core.RoleMember || caller.PrincipalID == nil) {
 		return OK(out)
 	}
 	if open, err := policyOpen(ctx, tx, cmd.Profile.Adapter, cmd.Epoch); err != nil || !open {
@@ -690,6 +727,12 @@ func (s *Service) hookEvent(ctx context.Context, tx store.Tx, caller core.Caller
 	return s.hookMemberEvent(ctx, tx, caller, req, cmd, now)
 }
 
+// ReturningPrompt is a prompt of a process launch that may bind late: from a
+// departed member, its resumed session whose start the hall missed.
+func ReturningPrompt(cmd wire.HookEventArgs) bool {
+	return cmd.Fact == FactPromptSubmitted && cmd.LaunchVerified && cmd.LaunchRef != SessionLaunch && cmd.LaunchAtMS > 0
+}
+
 func (s *Service) hookMemberEvent(ctx context.Context, tx store.Tx, caller core.Caller, req Request, cmd HookEvent, now time.Time) (core.Result, error) {
 	out := wire.HookResult{Epoch: cmd.Epoch}
 	principal := *caller.PrincipalID
@@ -697,8 +740,20 @@ func (s *Service) hookMemberEvent(ctx context.Context, tx store.Tx, caller core.
 		// A prompt of a launch whose start never arrived binds it as that
 		// start would have (#252); a member recovered without one keeps its
 		// session launch otherwise.
-		if _, err := s.bindMemberLateLaunch(ctx, tx, req, principal, cmd, now); err != nil {
+		bound, err := s.bindMemberLateLaunch(ctx, tx, req, principal, cmd, now)
+		if err != nil {
 			return core.Result{}, err
+		}
+		// A departed member's prompt that brought it back is a member's.
+		if bound && caller.Role != core.RoleMember {
+			var membership core.Membership
+			if err := tx.QueryRowContext(ctx, `SELECT s.binding_id, s.generation FROM member_selection s
+				JOIN binding b ON b.id = s.binding_id WHERE s.principal_id = ? AND b.state = 'live'`, principal).
+				Scan(&membership.BindingID, &membership.Generation); err != nil {
+				return core.Result{}, err
+			}
+			caller.Role, caller.BindingID, caller.Membership = core.RoleMember, &membership.BindingID, &membership
+			out.Enrollment = "restored"
 		}
 		var recovered bool
 		if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(started_hook_at_ms), -1) = 0

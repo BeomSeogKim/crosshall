@@ -506,7 +506,7 @@ func (s *Service) moveSession(ctx context.Context, tx store.Tx, owner, request i
 		return nil, err
 	}
 	if err == nil {
-		if err := departByOwner(ctx, tx, owner, channel, from, vendor, own, now); err != nil {
+		if err := departByOwner(ctx, tx, owner, channel, from, vendor, own, false, now); err != nil {
 			return nil, err
 		}
 	}

@@ -95,7 +95,7 @@ func (s *Service) ownerDepart(ctx context.Context, tx store.Tx, caller core.Call
 		return Refuse(core.CodeBindingChanged, "the binding changed since it was listed", list), nil
 	}
 
-	if err := departByOwner(ctx, tx, owner, channel, principal, vendor, out, now); err != nil {
+	if err := departByOwner(ctx, tx, owner, channel, principal, vendor, out, false, now); err != nil {
 		return core.Result{}, err
 	}
 	result, err := OK(out)
@@ -107,12 +107,16 @@ func (s *Service) ownerDepart(ctx context.Context, tx store.Tx, caller core.Call
 
 // departByOwner departs live binding out.BindingID of principal in channel
 // on the owner's word: its route ends, its host is forgotten, the roster
-// changes, and the owner's departure is audited.
-func departByOwner(ctx context.Context, tx store.Tx, owner, channel, principal int64, vendor string, out OwnerDepartResult, now time.Time) error {
+// changes, and the owner's departure is audited. A departure of an ended
+// session (ended) counts as that session's clean end: a later start of the
+// same conversation (a resume) brings it back, as after any clean end. A
+// departure by name keeps the member away until it joins again. Either way
+// no callback from before the departure brings it back.
+func departByOwner(ctx context.Context, tx store.Tx, owner, channel, principal int64, vendor string, out OwnerDepartResult, ended bool, now time.Time) error {
 	if _, err := tx.ExecContext(ctx, `UPDATE binding SET state = 'departed', departed_at_ms = ?,
-		departed_by_hook = 0, departed_by_owner = 1, owner_hook_fence_ms = MAX(?, COALESCE(owner_hook_fence_ms, 0),
+		departed_by_hook = ?, departed_by_owner = ?, owner_hook_fence_ms = MAX(?, COALESCE(owner_hook_fence_ms, 0),
 			COALESCE((SELECT MAX(started_hook_at_ms) FROM adapter_launch WHERE principal_id = ?), 0))
-		WHERE id = ?`, ms(now), ms(now), principal, out.BindingID); err != nil {
+		WHERE id = ?`, ms(now), ended, !ended, ms(now), principal, out.BindingID); err != nil {
 		return err
 	}
 	if err := invalidatePublishRouteForLeave(ctx, tx, out.BindingID, now); err != nil {

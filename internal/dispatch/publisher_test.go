@@ -1035,6 +1035,30 @@ func TestPublisherAppliesTheStampsOfANoticeNotSubmitted(t *testing.T) {
 // A send names the home setup installed the adapter's hooks into, as a
 // proof does, and the attempt's identity: a transport finds its queue and
 // tags its notice with them, never with a path a hook reported.
+func TestPublisherSpacesTheReachSweeps(t *testing.T) {
+	f := newPublishTestFixture(t)
+	p := &publisher{db: f.db}
+	swept := func() (seen bool) {
+		f.update(t, func(tx store.Tx) error {
+			return tx.QueryRowContext(t.Context(), `SELECT reach_seen IS NOT NULL FROM binding WHERE id = 2`).Scan(&seen)
+		})
+		return seen
+	}
+	for _, step := range []struct {
+		after time.Duration
+		want  bool
+	}{{0, true}, {publishReachSweep - time.Millisecond, false}, {publishReachSweep, true}} {
+		f.exec(t, `UPDATE binding SET reach_seen = NULL WHERE id = 2`)
+		if err := p.tick(t.Context(), f.now.Add(step.after), false); err != nil {
+			t.Fatal(err)
+		}
+		if got := swept(); got != step.want {
+			t.Fatalf("tick %v after the first swept %t, want %t", step.after, got, step.want)
+		}
+	}
+	p.workers.Wait()
+}
+
 func TestPublisherSendNamesTheInstalledHomeAndTheAttempt(t *testing.T) {
 	f := newPublishTestFixture(t)
 	f.ask(t, 11)

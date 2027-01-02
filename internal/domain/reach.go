@@ -152,17 +152,32 @@ func reachDue(reach bool, told sql.NullInt64) bool {
 	return reach != toldBrings && (reach || told.Valid)
 }
 
+// reachMayChange holds when reading the publish state of binding b, with
+// route r, can lead MarkReachChanges to write. The rest it has settled as not
+// reached, and they stay so: a route reaches only once it is proven or while a
+// notice is open, and no recovery hint waits to be marked or rearmed.
+var reachMayChange = fmt.Sprintf(`(b.reach_seen IS NOT 0
+	OR EXISTS (SELECT 1 FROM publish_route_proof p WHERE p.binding_id = r.binding_id AND p.generation = r.generation)
+	OR EXISTS (SELECT 1 FROM publish_attempt a WHERE a.binding_id = b.id
+		AND a.observed_at_ms IS NULL AND a.retired_at_ms IS NULL AND a.state <> 'not_submitted')
+	OR EXISTS (SELECT 1 FROM binding own JOIN publish_suspension s ON s.binding_id = own.id
+		WHERE own.principal_id = b.principal_id
+		AND (s.recovery_hint = %d OR s.recovery_hint = %d AND s.until_ms IS NULL)))`,
+	store.RecoveryHintMarked, store.RecoveryHintPending)
+
 // MarkReachChanges moves the notice stamp for a new recovery hint or a
 // change in reach the member has not heard about. The stamp keeps the next
 // prompt off the hook's clean path until it receives the line. The dispatcher
 // sweep also catches changes without an event, such as an expiring suspension.
+// It runs on every tick, so it reads only the members reachMayChange selects:
+// those of ended sessions stay live and would each cost it several queries.
 func MarkReachChanges(ctx context.Context, tx store.Tx, now time.Time) (bool, error) {
 	type member struct {
 		binding, principal int64
 		told, seen         sql.NullInt64
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT b.id, b.principal_id, b.reach_told, b.reach_seen FROM binding b
-		JOIN publish_route r ON r.binding_id = b.id WHERE b.state = 'live'`)
+		JOIN publish_route r ON r.binding_id = b.id WHERE b.state = 'live' AND `+reachMayChange)
 	if err != nil {
 		return false, err
 	}

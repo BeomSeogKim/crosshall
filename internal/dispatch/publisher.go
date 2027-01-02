@@ -27,6 +27,11 @@ const publishTimeout = time.Second
 const publishRecordRetry = 250 * time.Millisecond
 const publishProveRetry = 10 * time.Second
 
+// publishReachSweep spaces the reach sweeps: each reads the publish state of
+// every member with a proven route, and the events that change reach mark it
+// themselves.
+const publishReachSweep = time.Second
+
 type publisher struct {
 	db       *store.Store
 	evidence []domain.BuiltinEvidence
@@ -70,6 +75,8 @@ type publisher struct {
 	// after a reservation. resumeReserved counts its reservations.
 	resumeNext     map[int64]time.Time
 	resumeReserved map[int64]int
+	// nextReach is when a tick runs the next reach sweep.
+	nextReach time.Time
 }
 
 // resumeDue lists the members a tick tries to give their resume notice:
@@ -154,6 +161,7 @@ func (p *publisher) tick(ctx context.Context, now time.Time, startup bool) error
 	var owing []domain.OwingMember
 	var resumed map[int64]int64
 	var settled, deferred []int64
+	sweepReach := !now.Before(p.nextReach)
 	err := p.db.Update(ctx, func(tx store.Tx) error {
 		owing, resumed, settled, deferred = nil, map[int64]int64{}, nil, nil
 		if err := domain.ActivatePublishRoutes(ctx, tx, now); err != nil {
@@ -221,14 +229,17 @@ func (p *publisher) tick(ctx context.Context, now time.Time, startup bool) error
 		if proofs, err = domain.UnprovenPublishRoutes(ctx, tx, now); err != nil {
 			return err
 		}
-		// The sweep is the net under the event sites, and flushes the stamps
-		// that a worker's transaction (a third failed submission) marked.
-		if _, err := domain.MarkReachChanges(ctx, tx, now); err != nil {
-			return err
+		// The sweep is the net under the event sites.
+		if sweepReach {
+			if _, err := domain.MarkReachChanges(ctx, tx, now); err != nil {
+				return err
+			}
 		}
 		if err := domain.AlertLongHolds(ctx, tx, now); err != nil {
 			return err
 		}
+		// Every tick flushes the stamps that a worker's transaction (a third
+		// failed submission) marked.
 		if err := p.applyStamps(ctx, tx); err != nil {
 			return err
 		}
@@ -251,6 +262,9 @@ func (p *publisher) tick(ctx context.Context, now time.Time, startup bool) error
 		return err
 	}
 	p.due = next
+	if sweepReach {
+		p.nextReach = now.Add(publishReachSweep)
+	}
 	p.resumeMu.Lock()
 	if startup {
 		p.resume, p.resumeAttempts = map[int64]time.Time{}, map[int64]int64{}
